@@ -1,0 +1,74 @@
+name: Build PASIYA SENSI Android APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Compile Signed Release Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Generate V1/V2/V3 Release Signing Keystore
+        working-directory: PasiyaSensiAndroid/app
+        run: |
+          rm -f pasiya-release.jks
+          keytool -genkeypair -v \
+            -keystore pasiya-release.jks \
+            -alias pasiyakey \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass "PasiyaSensi2026!" \
+            -keypass "PasiyaSensi2026!" \
+            -dname "CN=Pasiya Sensi Pro, OU=Esports, O=Pasiya, L=Colombo, S=Western, C=LK"
+
+      - name: Build Native Release APK
+        working-directory: PasiyaSensiAndroid
+        run: |
+          gradle assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk ../PasiyaSensi.apk
+          ls -lh ../PasiyaSensi.apk
+
+      - name: Upload PasiyaSensi.apk Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PasiyaSensi-Android-APK
+          path: PasiyaSensi.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish GitHub Release with Direct APK Download
+        uses: softprops/action-gh-release@v2
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        with:
+          tag_name: v2.5.${{ github.run_number }}
+          name: "PASIYA SENSI PRO v2.5.${{ github.run_number }} (Native Android APK)"
+          body: |
+            ## 🔥 PASIYA SENSI PRO — Native Android `.apk`
+            - **Architecture:** 100% Native Kotlin + Jetpack Compose (Android 7.0 – Android 15+)
+            - **Signing:** V1 + V2 + V3 Release Signed (Direct 1-Tap Install on any Android phone)
+            - **Security:** AndroidKeyStore AES-256-GCM + Biometric Vault + Zero-Ban Architecture
+          files: PasiyaSensi.apk
